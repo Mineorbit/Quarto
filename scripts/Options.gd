@@ -31,6 +31,8 @@ func load_volume() -> float:
 	return config.get_value("Audio", "master_volume", 1.0)
 
 
+var modifier = 0.05
 func apply_volume(value: float) -> void:
-	AudioServer.set_bus_volume_db(master_bus_index, linear_to_db(value))
-	AudioServer.set_bus_mute(master_bus_index, value == 0.0)
+	var overriden_value = modifier*value
+	AudioServer.set_bus_volume_db(master_bus_index, linear_to_db(overriden_value))
+	AudioServer.set_bus_mute(master_bus_index, overriden_value == 0.0)
