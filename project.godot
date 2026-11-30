@@ -23,6 +23,7 @@ config/icon="uid://mojdnm3lk4cx"
 [autoload]
 
 NetworkLobby="*uid://crh62y7o72vmy"
+Options="*uid://bioeauk7pj1li"
 
 [input]
 

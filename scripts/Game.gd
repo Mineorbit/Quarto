@@ -346,6 +346,8 @@ func set_selected_stat(stat_index):
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		$PauseMenu.visible = !$PauseMenu.visible
 	if current_player_turn == get_own_player_id():
 		if event.is_action_pressed("card_stat_selection_down"): # or "menu_down"
 			# Move down; wrap to 0 when reaching the end
