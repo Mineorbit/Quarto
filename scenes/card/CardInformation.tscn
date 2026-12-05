@@ -36,4 +36,5 @@ theme_override_constants/margin_right = 72
 [node name="GridContainer" type="GridContainer" parent="Stats" unique_id=667963434]
 layout_mode = 2
 theme = ExtResource("1_8isdc")
+theme_override_constants/h_separation = 28
 columns = 2

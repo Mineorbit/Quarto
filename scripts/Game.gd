@@ -19,7 +19,7 @@ var game_cards = []
 var card_rules = []
 
 
-var player_hands = {}
+static var player_hands = {}
 
 # Define the phases of your infinite high-level loop
 enum GameState {
@@ -28,6 +28,12 @@ enum GameState {
 	PAUSED,
 	GAME_OVER
 }
+
+
+# Track the current loop state
+var current_state: GameState = GameState.LOADING
+
+static var current_game: Game
 
 # TODO this should vary in local payer mode
 static func get_own_player_id():
@@ -56,17 +62,15 @@ static func compute_cardpack_hash(path: String):
 
 signal player_turn_finished(id)
 
-func get_player_hand(player_id):
+static func get_player_hand(player_id):
 	if player_hands.has(player_id):
 		return player_hands[player_id]
 	else:
-		player_hands[player_id] = players.find_child(str(player_id),false,false)
+		player_hands[player_id] = current_game.players.find_child(str(player_id),false,false)
 		return player_hands[player_id]
 
 
 
-# Track the current loop state
-var current_state: GameState = GameState.LOADING
 
 func count_player_card_files(path: String) -> int:
 	var count := 0
@@ -76,6 +80,7 @@ func count_player_card_files(path: String) -> int:
 	return count
 
 func _ready():
+	current_game = self
 	player_turn_finished.connect(func(id): play_round( (id + 1)  % NetworkLobby.players.size()))
 	$UI/Submit.pressed.connect(func(): confirm_stat_selection.rpc())
 	load_cardpack(NetworkLobby.selected_cardpack)
@@ -154,6 +159,7 @@ func deal_cards():
 		var selected_card = cardStack.get_child(-1)
 		get_player_hand(card_owner_id).place_card_in_hand(selected_card)
 		await get_tree().create_timer(0.2).timeout
+		cameraHinge.set_player_view.rpc()
 
 
 

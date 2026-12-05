@@ -33,6 +33,9 @@ func get_top_card():
 	else:
 		return null
 
+func get_number_of_cards():
+	return cardHook.get_child_count()
+
 var radius = 2.5
 func position_of_player_hand(i):
 		# 1. Calculate the angle for this player

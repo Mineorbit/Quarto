@@ -6,6 +6,8 @@ var t: float
 @onready var old_rotation: Quaternion = self.quaternion
 @onready var target_hinge_position = get_child(0).position
 
+var card_width = 0.15
+
 func update_rotation(new_rotation: Quaternion):
 	old_rotation = target_rotation
 	target_rotation = new_rotation
@@ -26,7 +28,12 @@ func set_player_view(immediate:bool = false):
 		quaternion = rot
 	else:
 		update_rotation(rot)
-	target_hinge_position = 0.8*Vector3(0,3,5)
+		
+	var num_cards = 0
+	if Game.get_player_hand(Game.get_own_player_id()) != null:
+		num_cards = Game.get_player_hand(Game.get_own_player_id()).get_number_of_cards()
+	print("Updating view: "+str(num_cards))
+	target_hinge_position = 0.8*Vector3(0,0.6,1)*5+(Vector3(-1,0.4,0.5)*card_width*float(num_cards))
 
 func _process(delta: float) -> void:
 	t = clampf(t+2*delta,0,1)
