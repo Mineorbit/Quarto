@@ -15,3 +15,7 @@ func _ready() -> void:
 
 func _on_volume_slider_value_changed(value: float) -> void:
 	Options.save_volume(value)
+
+
+func _on_back_pressed() -> void:
+	visible = false
