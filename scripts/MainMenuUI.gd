@@ -1,7 +1,7 @@
 extends Control
 
 @onready var ip_address_field = $Buttons/OnlineContainer/IP
-@onready var username_field = $Buttons/Username
+@onready var username_field = $Buttons/UsernameContainer/Username
 
 const LOBBY_UID = "uid://dw10bco65qepe"
 const CREDITS_UID = "uid://bi4o7qt221vwf"

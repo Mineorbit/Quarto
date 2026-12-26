@@ -49,17 +49,31 @@ theme = ExtResource("1_0ykhv")
 
 [node name="Play Local" type="Button" parent="Buttons" unique_id=1329011060]
 layout_mode = 2
+size_flags_vertical = 3
 theme = ExtResource("1_0ykhv")
+theme_override_font_sizes/font_size = 24
 text = "Play Local"
 
-[node name="TextLabel" type="Label" parent="Buttons" unique_id=967544095]
+[node name="Multiplayer" type="Label" parent="Buttons" unique_id=967544095]
 layout_mode = 2
+size_flags_vertical = 6
 theme = ExtResource("1_0ykhv")
+theme_override_font_sizes/font_size = 24
 text = "Multiplayer:"
 
-[node name="Username" type="TextEdit" parent="Buttons" unique_id=69459171]
+[node name="UsernameContainer" type="HBoxContainer" parent="Buttons" unique_id=1390797042]
+layout_mode = 2
+theme = ExtResource("1_0ykhv")
+
+[node name="UsernameLabel" type="Label" parent="Buttons/UsernameContainer" unique_id=1497214798]
+layout_mode = 2
+theme = ExtResource("1_0ykhv")
+text = "Your Name:"
+
+[node name="Username" type="TextEdit" parent="Buttons/UsernameContainer" unique_id=69459171]
 custom_minimum_size = Vector2(172.15, 32.825)
 layout_mode = 2
+size_flags_horizontal = 3
 theme = ExtResource("1_0ykhv")
 text = "Dein name"
 placeholder_text = "Dein name"
@@ -87,13 +101,18 @@ theme = ExtResource("1_0ykhv")
 text = "Connect Lobby
 "
 
+[node name="Panel" type="Panel" parent="Buttons" unique_id=659961693]
+layout_mode = 2
+
 [node name="CardDeckFolder" type="Button" parent="Buttons" unique_id=301944261]
 layout_mode = 2
 theme = ExtResource("1_0ykhv")
+theme_override_font_sizes/font_size = 24
 text = "Open \"CardDecks\" Folder"
 
 [node name="Credits" type="Button" parent="Buttons" unique_id=1566876557]
 layout_mode = 2
+theme_override_font_sizes/font_size = 24
 text = "Credits"
 
 [connection signal="pressed" from="Buttons/Play Host" to="." method="on_host_lobby_pressed"]
