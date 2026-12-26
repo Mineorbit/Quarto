@@ -17,6 +17,9 @@ var plain_card_name
 var target_position: Vector3
 var target_rotation: Quaternion
 
+
+
+
 func initialize_card(card_name,card_value_array):
 	card_name_label.text = card_name
 	plain_card_name = card_name

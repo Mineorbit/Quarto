@@ -236,6 +236,15 @@ func place_cards_on_surface(cards,card_players: Array[int],elevated_cards,offset
 		card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(90), 0, 0))
 
 
+func compare_card(card_a_value,card_b_value,stat):
+	if card_a_value > card_b_value:
+		return 1
+	if card_a_value == card_b_value:
+		return 0
+	else:
+		return -1
+	
+
 # TODO currently only supports maximum of integers, needs beats(a,b) predicate between cards and better parsing instead
 func find_winner_card_set(card_players,cards):
 	assert(card_players.size() == cards.size())
@@ -243,12 +252,14 @@ func find_winner_card_set(card_players,cards):
 	var winner_cards = []
 	var max_card_value = 0
 	for i in range(card_players.size()):
-		var player_card_value: int = int(cards[i].card_values[picked_stat()])
-		if player_card_value > max_card_value:
+		var stat = picked_stat()
+		var player_card_value: int = int(cards[i].card_values[stat])
+		var card_comparison = compare_card(player_card_value,max_card_value,stat)
+		if card_comparison > 0:
 			max_card_value = player_card_value
 			winner_cards = [cards[i]]
 			round_winners = [card_players[i]]
-		elif player_card_value == max_card_value:
+		elif card_comparison == 0:
 			winner_cards.append(cards[i])
 			round_winners.append(card_players[i])
 	return [round_winners,winner_cards]
