@@ -1,6 +1,7 @@
 extends Node3D
 
 @export var cardHook: Node3D
+@export var playerName: Label3D
 
 var card_spacing = 0.065
 

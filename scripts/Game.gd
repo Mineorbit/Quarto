@@ -174,16 +174,19 @@ func deal_cards():
 func start_game():
 	print("Started Game")
 	#$UI/DebugText.text = str(get_own_player_id())
-	for i in range(NetworkLobby.players.size()):
+	var i = 0
+	for playerNetworkId in NetworkLobby.players:
 		
 		var playerHand = PlayerHand.instantiate()
 		playerHand.name = str(i)
+		playerHand.playerName.text = NetworkLobby.players[playerNetworkId]["name"]
 		
 		players.add_child(playerHand)
 		player_hands[i] = playerHand
 		
 		playerHand.target_position = playerHand.position_of_player_hand(i)
 		playerHand.look_at(playerHand.position_of_player_hand(i)*2 + Vector3.UP*2, Vector3.UP)
+		i += 1
 	
 	await get_tree().create_timer(1).timeout
 	await deal_cards()
