@@ -10,6 +10,7 @@
 [ext_resource type="Script" uid="uid://qegq228jj8r5" path="res://scripts/RoundTimer.gd" id="8_r7sob"]
 [ext_resource type="AudioStream" uid="uid://c7moaho1akte0" path="res://assets/sounds/MainTheme.wav" id="9_g4kob"]
 [ext_resource type="PackedScene" uid="uid://dm8660rctnhwd" path="res://scenes/PauseMenu.tscn" id="9_qy1jj"]
+[ext_resource type="PackedScene" uid="uid://xeamgt3p2ahu" path="res://scenes/WinScreen.tscn" id="10_3xj3m"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_u5sy4"]
 properties/0/path = NodePath(".:current_player_turn")
@@ -116,6 +117,9 @@ script = ExtResource("8_r7sob")
 replication_config = SubResource("SceneReplicationConfig_gee14")
 
 [node name="PauseMenu" parent="." unique_id=345043473 instance=ExtResource("9_qy1jj")]
+visible = false
+
+[node name="WinScreen" parent="." unique_id=267607253 instance=ExtResource("10_3xj3m")]
 visible = false
 
 [node name="MainTheme" type="AudioStreamPlayer" parent="." unique_id=60294820]
