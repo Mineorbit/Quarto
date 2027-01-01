@@ -4,6 +4,7 @@ class_name Game
 @export var CardTemplate: PackedScene
 @export var PlayerHand: PackedScene
 @export var InfoText: Label
+@export var WinScreen: Label
 @export var RoundTimer: TextureProgressBar
 
 
@@ -368,9 +369,19 @@ func finish_round(player_id):
 			
 	var current_player_wins = (players_with_cards == 1)
 	if current_player_wins:
-		InfoText.declare_winner.rpc(player_id)
+		var winner_name = ""
+		for key in NetworkLobby.players:
+			if NetworkLobby.players[key]["player_id"] == player_id:
+				winner_name = NetworkLobby.players[key]["name"]
+		declare_winner.rpc(player_id, winner_name)
 	else:
 		player_turn_finished.emit(player_id)
+
+@rpc("authority","call_local","reliable")
+func declare_winner(winner_player_id,winner_player_name):
+	InfoText.declare_winner(winner_player_id)
+	WinScreen.display_winner(winner_player_name)
+	
 
 @rpc("any_peer", "call_local", "reliable")
 func set_selected_stat(stat_index):
