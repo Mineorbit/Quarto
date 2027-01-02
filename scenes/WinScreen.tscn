@@ -1,8 +1,8 @@
 [gd_scene format=3 uid="uid://xeamgt3p2ahu"]
 
 [ext_resource type="Script" uid="uid://pcoh8meeuox2" path="res://scripts/WinScreen.gd" id="1_okh34"]
-[ext_resource type="Script" path="res://scripts/SessionButtons.gd" id="2_sessb"]
 [ext_resource type="Theme" uid="uid://lyh1ifqpagok" path="res://resources/UITheme.tres" id="1_ulig0"]
+[ext_resource type="Script" uid="uid://cubs1oujxop0r" path="res://scripts/SessionButtons.gd" id="2_sessb"]
 
 [node name="WinScreen" type="Control" unique_id=267607253 node_paths=PackedStringArray("winner_label")]
 layout_mode = 3

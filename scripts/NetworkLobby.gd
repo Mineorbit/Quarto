@@ -9,6 +9,8 @@ signal player_disconnected(peer_id)
 signal server_disconnected
 # Emitted on the server when a peer (or the server itself) submitted its card pack hashes.
 signal deck_hashes_updated
+# Emitted on every peer when the host changed the lobby/game settings.
+signal game_settings_changed
 
 const PORT = 7000
 const DEFAULT_SERVER_IP = "127.0.0.1" # IPv4 localhost
@@ -47,6 +49,13 @@ var menu_message = ""
 # Client only: reason the host gave before kicking us (shown instead of "connection lost").
 var pending_kick_reason = ""
 
+# Game settings chosen by the host in the lobby, synced to every peer.
+# selection_time: seconds to pick a stat, -1 = no time limit (no timer wheel shown)
+# reveal_time: seconds the cards stay on the table at each step of a round
+# deal_delay: seconds between two cards while dealing
+const DEFAULT_GAME_SETTINGS = {"selection_time": 10, "reveal_time": 2.0, "deal_delay": 0.2}
+var game_settings: Dictionary = DEFAULT_GAME_SETTINGS.duplicate()
+
 # Server only: card pack hashes per peer id, filled via submit_deck_hashes.
 var peer_deck_hashes: Dictionary = {}
 
@@ -76,6 +85,9 @@ func create_game():
 		return error
 	multiplayer.multiplayer_peer = peer
 	own_id = 1
+	# The host starts with the settings it used last time
+	game_settings = DEFAULT_GAME_SETTINGS.duplicate()
+	game_settings.merge(Options.load_lobby_settings(), true)
 	players[own_id] = player_info
 	player_connected.emit(own_id, player_info)
 
@@ -91,6 +103,7 @@ func remove_multiplayer_peer():
 	peer_deck_hashes.clear()
 	selected_cardpack = ""
 	game_seat_count = 0
+	game_settings = DEFAULT_GAME_SETTINGS.duplicate()
 
 
 # Leave the lobby / game locally and go back to the main menu.
@@ -123,6 +136,22 @@ func assign_player_ids():
 		print("Player "+str(key)+" is "+str(player_id))
 		player_id = player_id + 1
 	game_seat_count = player_id
+
+
+# Host only: change one game setting and send the new settings to everyone.
+func set_game_setting(key: String, value) -> void:
+	if not multiplayer.is_server():
+		return
+	game_settings[key] = value
+	Options.save_lobby_settings(game_settings)
+	_sync_game_settings.rpc(game_settings)
+
+
+@rpc("authority", "call_local", "reliable")
+func _sync_game_settings(settings: Dictionary) -> void:
+	game_settings = DEFAULT_GAME_SETTINGS.duplicate()
+	game_settings.merge(settings, true)
+	game_settings_changed.emit()
 
 
 # Returns the seat (player_id) of a peer in the running game, or -1.
@@ -212,6 +241,8 @@ func _on_player_connected(id):
 			multiplayer.multiplayer_peer.disconnect_peer(id)
 		return
 	_register_player.rpc_id(id, player_info)
+	if multiplayer.is_server():
+		_sync_game_settings.rpc_id(id, game_settings)
 
 
 @rpc("authority", "reliable")

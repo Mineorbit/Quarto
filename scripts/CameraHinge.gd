@@ -7,10 +7,8 @@ extends Node3D
 
 enum ViewMode {PLAYER, TOPDOWN}
 
-## Horizontal distance of the camera from the top card, away from the table center.
-@export var card_view_distance: float = 0.9
-## Height of the camera above the top card.
-@export var card_view_height: float = 0.9
+# Distance and height of the camera relative to the top card come from the
+# settings (Options.camera_distance / Options.camera_height).
 ## Higher = faster camera movement (frame-rate independent).
 @export var follow_speed: float = 4.0
 
@@ -57,7 +55,7 @@ func _player_transform() -> Transform3D:
 	if outward.length_squared() < 0.0001:
 		outward = _fallback_outward()
 	outward = outward.normalized()
-	var cam_pos := focus + outward * card_view_distance + Vector3.UP * card_view_height
+	var cam_pos := focus + outward * Options.camera_distance + Vector3.UP * Options.camera_height
 	return Transform3D(Basis(), cam_pos).looking_at(focus, Vector3.UP)
 
 # World position the camera should look at: own top card, else own hand, else the seat position.

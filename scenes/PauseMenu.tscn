@@ -50,6 +50,32 @@ text = "Volume"
 layout_mode = 2
 theme = ExtResource("1_jvnd5")
 
+[node name="CameraDistanceLabel" type="Label" parent="Buttons" unique_id=935453206]
+layout_mode = 2
+theme = ExtResource("1_jvnd5")
+text = "Camera Distance"
+
+[node name="CameraDistanceSlider" type="HSlider" parent="Buttons" unique_id=935453207]
+layout_mode = 2
+theme = ExtResource("1_jvnd5")
+min_value = 0.2
+max_value = 3.0
+step = 0.05
+value = 0.9
+
+[node name="CameraHeightLabel" type="Label" parent="Buttons" unique_id=935453208]
+layout_mode = 2
+theme = ExtResource("1_jvnd5")
+text = "Camera Height"
+
+[node name="CameraHeightSlider" type="HSlider" parent="Buttons" unique_id=935453209]
+layout_mode = 2
+theme = ExtResource("1_jvnd5")
+min_value = 0.2
+max_value = 3.0
+step = 0.05
+value = 0.9
+
 [node name="Back" type="Button" parent="." unique_id=436121356]
 layout_mode = 1
 anchors_preset = -1

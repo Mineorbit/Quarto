@@ -195,7 +195,7 @@ func deal_cards():
 		var card_owner_id = active_seats[i % active_seats.size()]
 		var selected_card = cardStack.get_child(-1)
 		get_player_hand(card_owner_id).place_card_in_hand(selected_card)
-		await get_tree().create_timer(0.2).timeout
+		await get_tree().create_timer(deal_delay()).timeout
 		cameraHinge.set_player_view.rpc()
 
 
@@ -283,7 +283,7 @@ func redistribute_dropped_cards():
 			var receiver = active_seats[k % active_seats.size()]
 			get_player_hand(receiver).place_card_in_hand(hand.get_top_card(), false)
 			k += 1
-			await get_tree().create_timer(0.2).timeout
+			await get_tree().create_timer(deal_delay()).timeout
 
 
 # Server only: declares the winner if only one remaining player has cards
@@ -313,7 +313,15 @@ var picked_stat_index = 0
 func picked_stat():
 	return card_rules[picked_stat_index][0]
 
-const REACTION_TIME = 10
+# Timings chosen by the host in the lobby settings
+func selection_time() -> float:
+	return NetworkLobby.game_settings["selection_time"]
+
+func reveal_time() -> float:
+	return NetworkLobby.game_settings["reveal_time"]
+
+func deal_delay() -> float:
+	return NetworkLobby.game_settings["deal_delay"]
 
 @export var current_player_turn = -1
 
@@ -346,7 +354,7 @@ func play_round(player_id):
 	get_player_hand(player_id).get_top_card().highlight_stat.rpc(picked_stat())
 	
 	# Start the cancelable RoundTimer and await completion or early stop
-	RoundTimer.start_timer(REACTION_TIME)
+	RoundTimer.start_timer(selection_time())
 	await RoundTimer.finished
 	finish_round(player_id)
 
@@ -433,10 +441,10 @@ func finish_round(player_id):
 	var round_winners = r[0]
 	var winner_cards = r[1]
 	
-	await get_tree().create_timer(2).timeout
+	await get_tree().create_timer(reveal_time()).timeout
 	
 	place_cards_on_surface(top_cards,competing_players,winner_cards)
-	await get_tree().create_timer(2).timeout
+	await get_tree().create_timer(reveal_time()).timeout
 	
 
 	# If players have same value: stechen mechanic -> players keep picking top card with same stat until one player wins
@@ -451,7 +459,7 @@ func finish_round(player_id):
 			# card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(90), deg_to_rad(90), 0))
 			card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(90), deg_to_rad(90), 0))
 		
-		await get_tree().create_timer(2).timeout
+		await get_tree().create_timer(reveal_time()).timeout
 		# collect next top level cards
 		var next_competing_cards = []
 		var next_competing_players: Array[int] = []
@@ -465,7 +473,7 @@ func finish_round(player_id):
 			# All tied players ran out of cards: the first tied player takes the pot
 			break
 		place_cards_on_surface(next_competing_cards,next_competing_players,[],(c+1)*0.25)
-		await get_tree().create_timer(2).timeout
+		await get_tree().create_timer(reveal_time()).timeout
 		r = find_winner_card_set(next_competing_players,next_competing_cards)
 		round_winners = r[0]
 		winner_cards = r[1]
@@ -482,10 +490,10 @@ func finish_round(player_id):
 		card.clear_stat_selection.rpc()
 	
 	
-	await get_tree().create_timer(2).timeout
+	await get_tree().create_timer(reveal_time()).timeout
 	for card in cardSurface.get_children():
 		get_player_hand(round_winner).place_card_in_hand(card,false)
-		await get_tree().create_timer(0.5).timeout
+		await get_tree().create_timer(reveal_time() / 4.0).timeout
 	current_player_turn = -1
 	# play_round checks whether the game is over (only one player with cards left)
 	player_turn_finished.emit(player_id)

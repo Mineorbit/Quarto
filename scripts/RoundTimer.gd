@@ -16,8 +16,16 @@ func _ready():
 	elif not internal_timer.timeout.is_connected(_on_timer_timeout):
 		internal_timer.timeout.connect(_on_timer_timeout)
 
+# True while waiting for a stat selection without time limit (no wheel shown)
+var waiting_without_limit = false
+
+# duration < 0 means no time limit: the wheel stays hidden and only stop_timer() ends the wait.
 func start_timer(duration: float) -> void:
 	print("Started timer")
+	if duration < 0:
+		waiting_without_limit = true
+		visible = false
+		return
 	min_value = 0.0
 	max_value = duration
 	value = duration
@@ -25,6 +33,10 @@ func start_timer(duration: float) -> void:
 	internal_timer.start(duration)
 
 func stop_timer() -> void:
+	if waiting_without_limit:
+		waiting_without_limit = false
+		finished.emit(false)
+		return
 	if internal_timer and not internal_timer.is_stopped():
 		internal_timer.stop()
 		visible = false
