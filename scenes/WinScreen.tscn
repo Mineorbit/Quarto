@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://xeamgt3p2ahu"]
 
 [ext_resource type="Script" uid="uid://pcoh8meeuox2" path="res://scripts/WinScreen.gd" id="1_okh34"]
+[ext_resource type="Script" path="res://scripts/SessionButtons.gd" id="2_sessb"]
 [ext_resource type="Theme" uid="uid://lyh1ifqpagok" path="res://resources/UITheme.tres" id="1_ulig0"]
 
 [node name="WinScreen" type="Control" unique_id=267607253 node_paths=PackedStringArray("winner_label")]
@@ -35,3 +36,26 @@ bbcode_enabled = true
 text = "[b]TEST[/b]"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="SessionButtons" type="HBoxContainer" parent="Panel" unique_id=1829475016]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.1
+anchor_top = 0.75
+anchor_right = 0.9
+anchor_bottom = 0.9
+theme = ExtResource("1_ulig0")
+script = ExtResource("2_sessb")
+return_reason = ""
+
+[node name="ReturnToLobby" type="Button" parent="Panel/SessionButtons" unique_id=1829475017]
+layout_mode = 2
+size_flags_horizontal = 3
+theme = ExtResource("1_ulig0")
+text = "Return to Lobby"
+
+[node name="Leave" type="Button" parent="Panel/SessionButtons" unique_id=1829475018]
+layout_mode = 2
+size_flags_horizontal = 3
+theme = ExtResource("1_ulig0")
+text = "Leave to Main Menu"

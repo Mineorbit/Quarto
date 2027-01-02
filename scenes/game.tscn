@@ -28,11 +28,12 @@ properties/2/path = NodePath(".:max_value")
 properties/2/spawn = true
 properties/2/replication_mode = 1
 
-[node name="Game" type="Node" unique_id=2031124819 node_paths=PackedStringArray("InfoText", "RoundTimer", "cameraHinge", "cardStack", "cardSurface", "players")]
+[node name="Game" type="Node" unique_id=2031124819 node_paths=PackedStringArray("InfoText", "WinScreen", "RoundTimer", "cameraHinge", "cardStack", "cardSurface", "players")]
 script = ExtResource("1_400sg")
 CardTemplate = ExtResource("2_g4kob")
 PlayerHand = ExtResource("3_qy1jj")
 InfoText = NodePath("UI/InfoText")
+WinScreen = NodePath("WinScreen")
 RoundTimer = NodePath("UI/RoundTimer")
 cameraHinge = NodePath("World/CameraHinge")
 cardStack = NodePath("World/Stack")

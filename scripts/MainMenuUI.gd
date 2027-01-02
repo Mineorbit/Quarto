@@ -13,13 +13,22 @@ func gen_random_name():
 
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
-	NetworkLobby.player_connected.connect(
-		func(id,_player_info): 
-			print("Connected: "+str(id))
-			if id == NetworkLobby.own_id:
-				enter_lobby()
-	)
+	# Method (not lambda) connection: Godot removes it automatically when the menu is freed
+	NetworkLobby.player_connected.connect(_on_player_connected)
 	username_field.text = gen_random_name()
+	show_message(NetworkLobby.menu_message)
+	NetworkLobby.menu_message = ""
+
+
+func show_message(message: String) -> void:
+	$Message.text = message
+	$Message.visible = message != ""
+
+
+func _on_player_connected(id, _player_info):
+	print("Connected: "+str(id))
+	if id == NetworkLobby.own_id:
+		enter_lobby()
 
 
 func enter_lobby():

@@ -40,7 +40,7 @@ func get_number_of_cards():
 var radius = 2.5
 func position_of_player_hand(i):
 		# 1. Calculate the angle for this player
-		var angle = (float(i) / float(NetworkLobby.players.size())) * 2.0 * PI
+		var angle = (float(i) / float(max(NetworkLobby.game_seat_count, 1))) * 2.0 * PI
 		var x = cos(angle) * radius
 		var z = sin(angle) * radius
 		return Vector3(x, 0, z)

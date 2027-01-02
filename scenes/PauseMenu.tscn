@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://dm8660rctnhwd"]
 
 [ext_resource type="Script" uid="uid://dos5nrb5dguv6" path="res://scripts/PauseMenu.gd" id="1_g4jo0"]
+[ext_resource type="Script" path="res://scripts/SessionButtons.gd" id="2_sessb"]
 [ext_resource type="Theme" uid="uid://lyh1ifqpagok" path="res://resources/UITheme.tres" id="1_jvnd5"]
 
 [node name="PauseMenu" type="Control" unique_id=345043473]
@@ -57,3 +58,20 @@ anchor_right = 1.0
 anchor_bottom = 0.05
 theme = ExtResource("1_jvnd5")
 text = "←"
+
+[node name="SessionButtons" type="HBoxContainer" parent="Buttons" unique_id=1583920417]
+layout_mode = 2
+theme = ExtResource("1_jvnd5")
+script = ExtResource("2_sessb")
+
+[node name="ReturnToLobby" type="Button" parent="Buttons/SessionButtons" unique_id=1583920418]
+layout_mode = 2
+size_flags_horizontal = 3
+theme = ExtResource("1_jvnd5")
+text = "Return to Lobby"
+
+[node name="Leave" type="Button" parent="Buttons/SessionButtons" unique_id=1583920419]
+layout_mode = 2
+size_flags_horizontal = 3
+theme = ExtResource("1_jvnd5")
+text = "Leave to Main Menu"

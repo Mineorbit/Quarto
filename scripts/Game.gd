@@ -4,7 +4,7 @@ class_name Game
 @export var CardTemplate: PackedScene
 @export var PlayerHand: PackedScene
 @export var InfoText: Label
-@export var WinScreen: Label
+@export var WinScreen: Control
 @export var RoundTimer: TextureProgressBar
 
 
@@ -38,7 +38,12 @@ static var current_game: Game
 
 # TODO this should vary in local payer mode
 static func get_own_player_id():
-	return NetworkLobby.players[NetworkLobby.own_id]["player_id"]
+	return NetworkLobby.seat_of_peer(NetworkLobby.own_id)
+
+# Server only: seats whose player is still connected (sorted)
+var active_seats: Array[int] = []
+# Server only: seat -> player name, kept after a player left
+var seat_names = {}
 
 static func compute_cardpack_hash(path: String):
 	var files = DirAccess.get_files_at("user://card_packs/"+path)
@@ -64,11 +69,14 @@ static func compute_cardpack_hash(path: String):
 signal player_turn_finished(id)
 
 static func get_player_hand(player_id):
-	if player_hands.has(player_id):
+	# Only return cached hands that are still valid; never cache a miss, because on clients
+	# the hands arrive later via the MultiplayerSpawner.
+	if player_hands.has(player_id) and is_instance_valid(player_hands[player_id]):
 		return player_hands[player_id]
-	else:
-		player_hands[player_id] = current_game.players.find_child(str(player_id),false,false)
-		return player_hands[player_id]
+	var hand = current_game.players.find_child(str(player_id),false,false)
+	if hand != null:
+		player_hands[player_id] = hand
+	return hand
 
 
 
@@ -82,70 +90,96 @@ func count_player_card_files(path: String) -> int:
 
 func _ready():
 	current_game = self
-	player_turn_finished.connect(func(id): play_round( (id + 1)  % NetworkLobby.players.size()))
+	player_hands.clear()
+	player_turn_finished.connect(func(id): play_round(next_active_seat(id)))
+	NetworkLobby.player_disconnected.connect(_on_player_disconnected)
 	$UI/Submit.pressed.connect(func(): confirm_stat_selection.rpc())
-	load_cardpack(NetworkLobby.selected_cardpack)
+	var load_error = load_cardpack(NetworkLobby.selected_cardpack)
+	if load_error != "":
+		push_error("Card pack failed to load: "+load_error)
+		InfoText.set_info("Card pack error: "+load_error)
+		# The host sends everyone back to the lobby
+		NetworkLobby.report_game_load_failure.rpc_id(1, load_error)
+		return
 	cameraHinge.set_player_view(true)
 	NetworkLobby.player_loaded.rpc()
 
-func load_cardpack(path):
+const VALID_DIRECTIONS = ["up", "down"]
+
+# Loads and validates the card pack. Returns "" on success, otherwise a human readable error.
+func load_cardpack(path) -> String:
 	print("Loading Cardpack: "+path)
+	if path == "":
+		return "No card pack selected"
 	var card_pack_path = "user://card_packs/"+path+"/"
 	if not FileAccess.file_exists(card_pack_path+"meta.txt"):
-		print("Cardpack does not exist!")
-		# TODO need to handle this case: go back to lobby
+		return "Card pack '%s' has no meta.txt" % path
 	var meta_file = FileAccess.open(card_pack_path+"meta.txt", FileAccess.READ)
+	if meta_file == null:
+		return "Could not open meta.txt of '%s' (error %d)" % [path, FileAccess.get_open_error()]
 	var cardset_name = meta_file.get_line()
 	print("Cardset: "+cardset_name)
 	var number_cards = count_player_card_files(card_pack_path)
 	print("Number of Cards: "+str(number_cards))
 	while not meta_file.eof_reached():
-		var card_rule_line = meta_file.get_line()
+		var card_rule_line = meta_file.get_line().strip_edges()
+		if card_rule_line.is_empty():
+			continue
 		var card_rule_data = card_rule_line.split(",")
+		if card_rule_data.size() < 2:
+			return "Invalid stat line '%s' in meta.txt (expected: name,direction)" % card_rule_line
+		for k in range(card_rule_data.size()):
+			card_rule_data[k] = card_rule_data[k].strip_edges()
+		if card_rule_data[0].is_empty():
+			return "Stat without a name in meta.txt: '%s'" % card_rule_line
+		if not card_rule_data[1] in VALID_DIRECTIONS:
+			return "Stat '%s' has unknown direction '%s' (expected up or down)" % [card_rule_data[0], card_rule_data[1]]
 		card_rules.append(card_rule_data)
 	print("Card Fields: "+str(card_rules))
+	if card_rules.is_empty():
+		return "meta.txt defines no card stats"
+	if number_cards < NetworkLobby.players.size():
+		return "Only %d cards for %d players" % [number_cards, NetworkLobby.players.size()]
 	for card_id in range(number_cards):
-		var game_card = load_card(path,card_id)
-		if game_card:
-			game_cards.append(game_card)
+		var result = load_card(path,card_id)
+		if result is String:
+			return result
+		game_cards.append(result)
+	return ""
 
 
+# Returns the card node on success, otherwise an error String.
 func load_card(path, card_id):
 	var card_path = "user://card_packs/"+path+"/"+str(card_id)+".txt"
 	var card_image_path = "user://card_packs/"+path+"/"+str(card_id)+".png"
-	# 1. Check if the file exists before attempting to open
-	if FileAccess.file_exists(card_path):
-		var file = FileAccess.open(card_path, FileAccess.READ)
-		
-		# 2. Check if the file opened successfully (it returns null on failure)
-		if file != null:
-			var card = CardTemplate.instantiate()
-			card.name = str(card_id)
-			var card_name = file.get_line()
-			cardStack.add_child(card)
-			
-			var card_fields = {}
-			
-			for card_rule in card_rules:
-				var card_field_value = file.get_line()
-				card_fields[card_rule[0]] = card_field_value
-			
-			card.initialize_card(card_name,card_fields)
-			card.set_image(card_image_path)
-			card.target_position = Vector3(0,card_id*card_spacing,0)
-			card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(-90), 0, 0))
-			print("Loaded card: "+str(card_id))
-			return card
-			# FileAccess automatically closes when it goes out of scope, 
-			# but you can call file.close() explicitly if desired
-		else:
-			# 3. Check for specific errors if open failed
-			var err = FileAccess.get_open_error()
-			print("Failed to open file. Error code: ", err)
-			return null
-	else:
-		print("File does not exist at: ", card_path)
-		return null
+	if not FileAccess.file_exists(card_path):
+		return "Card file %d.txt is missing (cards must be numbered 0..N-1)" % card_id
+	var file = FileAccess.open(card_path, FileAccess.READ)
+	if file == null:
+		return "Could not open %d.txt (error %d)" % [card_id, FileAccess.get_open_error()]
+
+	# Read and validate everything before creating the card
+	var card_name = file.get_line().strip_edges()
+	if card_name.is_empty():
+		return "Card %d.txt has no name in its first line" % card_id
+	var card_fields = {}
+	for card_rule in card_rules:
+		if file.eof_reached():
+			return "Card %d.txt ('%s') is missing a value for '%s'" % [card_id, card_name, card_rule[0]]
+		var card_field_value = file.get_line().strip_edges()
+		if not card_field_value.is_valid_float():
+			return "Card %d.txt ('%s'): value '%s' for '%s' is not a number" % [card_id, card_name, card_field_value, card_rule[0]]
+		card_fields[card_rule[0]] = card_field_value
+
+	var card = CardTemplate.instantiate()
+	card.name = str(card_id)
+	cardStack.add_child(card)
+	card.initialize_card(card_name,card_fields)
+	card.set_image(card_image_path)
+	card.target_position = Vector3(0,card_id*card_spacing,0)
+	card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(-90), 0, 0))
+	print("Loaded card: "+str(card_id))
+	return card
 
 
 
@@ -156,43 +190,122 @@ func deal_cards():
 	shuffle_cards()
 	InfoText.set_info.rpc("Dealing Cards")
 	for i in range(game_cards.size()):
-		var card_owner_id = i % NetworkLobby.players.size()
+		if active_seats.is_empty():
+			return
+		var card_owner_id = active_seats[i % active_seats.size()]
 		var selected_card = cardStack.get_child(-1)
 		get_player_hand(card_owner_id).place_card_in_hand(selected_card)
 		await get_tree().create_timer(0.2).timeout
 		cameraHinge.set_player_view.rpc()
 
 
+func seat_name(seat) -> String:
+	return seat_names.get(seat, "Player %d" % (seat + 1))
 
 
+# Next seat after `seat` whose player is still in the game (may be `seat` itself).
+func next_active_seat(seat) -> int:
+	var seat_count = NetworkLobby.game_seat_count
+	for k in range(1, seat_count + 1):
+		var candidate = (seat + k) % seat_count
+		if candidate in active_seats:
+			return candidate
+	return seat
 
 
+# Hands of all seats (including seats whose player left), as [seat, hand] pairs.
+func existing_hands() -> Array:
+	var result = []
+	for seat in range(NetworkLobby.game_seat_count):
+		var hand = get_player_hand(seat)
+		if hand != null:
+			result.append([seat, hand])
+	return result
 
-
-	
 
 # only called by server
 func start_game():
 	print("Started Game")
-	#$UI/DebugText.text = str(get_own_player_id())
-	var i = 0
-	for playerNetworkId in NetworkLobby.players:
-		
+	# Seats come from player_id (sorted peer ids), so names, hands and ids always match.
+	# Players that dropped out while loading get no hand.
+	active_seats.clear()
+	for peer_id in NetworkLobby.players:
+		var seat = NetworkLobby.seat_of_peer(peer_id)
+		if seat == -1:
+			continue
+		seat_names[seat] = NetworkLobby.players[peer_id]["name"]
+
 		var playerHand = PlayerHand.instantiate()
-		playerHand.name = str(i)
-		playerHand.playerName.text = NetworkLobby.players[playerNetworkId]["name"]
-		
+		playerHand.name = str(seat)
+		playerHand.playerName.text = seat_names[seat]
+
 		players.add_child(playerHand)
-		player_hands[i] = playerHand
-		
-		playerHand.target_position = playerHand.position_of_player_hand(i)
-		playerHand.look_at(playerHand.position_of_player_hand(i)*2 + Vector3.UP*2, Vector3.UP)
-		i += 1
-	
+		player_hands[seat] = playerHand
+
+		playerHand.target_position = playerHand.position_of_player_hand(seat)
+		playerHand.look_at(playerHand.position_of_player_hand(seat)*2 + Vector3.UP*2, Vector3.UP)
+		active_seats.append(seat)
+	active_seats.sort()
+
 	await get_tree().create_timer(1).timeout
 	await deal_cards()
 	current_state = GameState.PLAYING
-	play_round(0)
+	if not active_seats.is_empty():
+		play_round(active_seats[0])
+
+
+# Server only: a player dropped out. The game continues without them.
+func _on_player_disconnected(peer_id):
+	if not multiplayer.is_server():
+		return
+	var seat = NetworkLobby.seat_of_peer(peer_id)
+	if not seat in active_seats:
+		return
+	active_seats.erase(seat)
+	var hand = get_player_hand(seat)
+	if hand != null:
+		hand.playerName.text = "%s (left)" % seat_name(seat)
+	InfoText.set_info.rpc("%s left the game" % seat_name(seat))
+	# Don't let everyone wait for the timer of a player who is gone
+	if current_state == GameState.PLAYING and current_player_turn == seat:
+		RoundTimer.stop_timer()
+
+
+# Server only: hand out the cards of players who left to the remaining players.
+func redistribute_dropped_cards():
+	var k = 0
+	for entry in existing_hands():
+		var seat = entry[0]
+		var hand = entry[1]
+		if seat in active_seats:
+			continue
+		while hand.get_top_card() != null and not active_seats.is_empty():
+			var receiver = active_seats[k % active_seats.size()]
+			get_player_hand(receiver).place_card_in_hand(hand.get_top_card(), false)
+			k += 1
+			await get_tree().create_timer(0.2).timeout
+
+
+# Server only: declares the winner if only one remaining player has cards
+# (or only one player is left at all). Returns true if the game is over.
+func check_game_over() -> bool:
+	if current_state == GameState.GAME_OVER:
+		return true
+	var contenders = active_seats.filter(func(seat):
+		var hand = get_player_hand(seat)
+		return hand != null and hand.get_top_card() != null
+	)
+	var game_winner = -1
+	if contenders.size() == 1:
+		game_winner = contenders[0]
+	elif active_seats.size() == 1:
+		game_winner = active_seats[0]
+	if game_winner == -1:
+		return false
+	current_state = GameState.GAME_OVER
+	current_player_turn = -1
+	declare_winner.rpc(game_winner, seat_name(game_winner))
+	return true
 
 
 var picked_stat_index = 0
@@ -207,22 +320,30 @@ const REACTION_TIME = 10
 @rpc("any_peer", "call_local", "reliable")
 func confirm_stat_selection():
 	# Only allow ending the timer by the player who has the turn
-	if current_player_turn == NetworkLobby.players[multiplayer.get_remote_sender_id()]["player_id"]:
+	if current_player_turn != -1 and current_player_turn == NetworkLobby.seat_of_peer(multiplayer.get_remote_sender_id()):
 		RoundTimer.stop_timer()
 
 func play_round(player_id):
+	# Safe point between rounds to handle players who dropped out
+	await redistribute_dropped_cards()
+	if check_game_over():
+		return
+	if not player_id in active_seats:
+		player_id = next_active_seat(player_id)
 	current_player_turn = player_id
 	print("Playing Round of Player "+str(player_id))
 	if get_player_hand(player_id).get_top_card() == null:
+		current_player_turn = -1
 		await get_tree().create_timer(1).timeout
 		player_turn_finished.emit(player_id)
 		return
 		
 	InfoText.set_turn_text.rpc(player_id)
 	
-	for i in range(NetworkLobby.players.size()):
-		get_player_hand(i).target_position = get_player_hand(i).position_of_player_hand(i) + Vector3.UP * int(i == player_id)
-	get_player_hand(player_id).get_top_card().highlight_stat(picked_stat())
+	for entry in existing_hands():
+		var i = entry[0]
+		entry[1].target_position = entry[1].position_of_player_hand(i) + Vector3.UP * int(i == player_id)
+	get_player_hand(player_id).get_top_card().highlight_stat.rpc(picked_stat())
 	
 	# Start the cancelable RoundTimer and await completion or early stop
 	RoundTimer.start_timer(REACTION_TIME)
@@ -268,9 +389,9 @@ func find_winner_card_set(card_players,cards):
 	var stat = picked_stat()
 	var round_winners: Array[int] = []
 	var winner_cards = []
-	var best_card_value = int(cards[0].card_values[stat])
+	var best_card_value: float = cards[0].card_values[stat].to_float()
 	for i in range(card_players.size()):
-		var player_card_value: int = int(cards[i].card_values[stat])
+		var player_card_value: float = cards[i].card_values[stat].to_float()
 		var card_comparison = compare_card(player_card_value,best_card_value)
 		if card_comparison > 0:
 			best_card_value = player_card_value
@@ -282,8 +403,8 @@ func find_winner_card_set(card_players,cards):
 	return [round_winners,winner_cards]
 
 func finish_round(player_id):
-	for i in range(NetworkLobby.players.size()):
-		get_player_hand(i).target_position = get_player_hand(i).position_of_player_hand(i)
+	for entry in existing_hands():
+		entry[1].target_position = entry[1].position_of_player_hand(entry[0])
 	# lock player from changing input
 	current_player_turn = -1
 	
@@ -292,7 +413,8 @@ func finish_round(player_id):
 	
 	var top_cards = []
 	var competing_players: Array[int] = []
-	for i in range(NetworkLobby.players.size()):
+	# Players who left don't compete; their cards are redistributed before the next round
+	for i in active_seats:
 		var top_card = get_player_hand(i).get_top_card()
 		if top_card != null:
 			top_cards.append(top_card)
@@ -307,7 +429,7 @@ func finish_round(player_id):
 	place_cards_on_surface(top_cards,competing_players,[])
 	
 	
-	var r = find_winner_card_set(range(NetworkLobby.players.size()),top_cards)
+	var r = find_winner_card_set(competing_players,top_cards)
 	var round_winners = r[0]
 	var winner_cards = r[1]
 	
@@ -336,9 +458,12 @@ func finish_round(player_id):
 		for round_winner_id in round_winners:
 			var top_card = get_player_hand(round_winner_id).get_top_card()
 			if top_card != null:
-				top_card.highlight_stat(picked_stat())
+				top_card.highlight_stat.rpc(picked_stat())
 				next_competing_cards.append(top_card)
 				next_competing_players.append(round_winner_id)
+		if next_competing_cards.is_empty():
+			# All tied players ran out of cards: the first tied player takes the pot
+			break
 		place_cards_on_surface(next_competing_cards,next_competing_players,[],(c+1)*0.25)
 		await get_tree().create_timer(2).timeout
 		r = find_winner_card_set(next_competing_players,next_competing_cards)
@@ -349,7 +474,7 @@ func finish_round(player_id):
 	
 	var round_winner = round_winners[0]
 	
-	InfoText.set_info.rpc("Player "+str(round_winner+1)+" wins the round!")
+	InfoText.set_info.rpc(seat_name(round_winner)+" wins the round!")
 	
 	cameraHinge.set_player_view.rpc()
 	# clear the stat selection
@@ -362,20 +487,8 @@ func finish_round(player_id):
 		get_player_hand(round_winner).place_card_in_hand(card,false)
 		await get_tree().create_timer(0.5).timeout
 	current_player_turn = -1
-	var players_with_cards = 0
-	for i in range(NetworkLobby.players.size()):
-		if get_player_hand(i).get_top_card() != null:
-			players_with_cards = players_with_cards + 1
-			
-	var current_player_wins = (players_with_cards == 1)
-	if current_player_wins:
-		var winner_name = ""
-		for key in NetworkLobby.players:
-			if NetworkLobby.players[key]["player_id"] == player_id:
-				winner_name = NetworkLobby.players[key]["name"]
-		declare_winner.rpc(player_id, winner_name)
-	else:
-		player_turn_finished.emit(player_id)
+	# play_round checks whether the game is over (only one player with cards left)
+	player_turn_finished.emit(player_id)
 
 @rpc("authority","call_local","reliable")
 func declare_winner(winner_player_id,winner_player_name):
@@ -385,19 +498,22 @@ func declare_winner(winner_player_id,winner_player_name):
 
 @rpc("any_peer", "call_local", "reliable")
 func set_selected_stat(stat_index):
-	if current_player_turn == NetworkLobby.players[multiplayer.get_remote_sender_id()]["player_id"]:
+	if current_player_turn != -1 and current_player_turn == NetworkLobby.seat_of_peer(multiplayer.get_remote_sender_id()):
 		picked_stat_index = stat_index
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		$PauseMenu.visible = !$PauseMenu.visible
-	if current_player_turn == get_own_player_id():
+	if current_player_turn != -1 and current_player_turn == get_own_player_id():
+		var own_hand = get_player_hand(get_own_player_id())
+		if own_hand == null or own_hand.get_top_card() == null:
+			return
 		if event.is_action_pressed("card_stat_selection_down"): # or "menu_down"
 			# Move down; wrap to 0 when reaching the end
-			set_selected_stat.rpc((picked_stat_index + 1) % card_rules.size())
-			get_player_hand(get_own_player_id()).get_top_card().highlight_stat(picked_stat())
+			set_selected_stat.rpc(posmod(picked_stat_index + 1, card_rules.size()))
+			own_hand.get_top_card().highlight_stat(picked_stat())
 
 		elif event.is_action_pressed("card_stat_selection_up"):
-			set_selected_stat.rpc((picked_stat_index - 1) % card_rules.size())
-			get_player_hand(get_own_player_id()).get_top_card().highlight_stat(picked_stat())
+			set_selected_stat.rpc(posmod(picked_stat_index - 1, card_rules.size()))
+			own_hand.get_top_card().highlight_stat(picked_stat())

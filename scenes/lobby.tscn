@@ -6,7 +6,7 @@
 [ext_resource type="Theme" uid="uid://lyh1ifqpagok" path="res://resources/UITheme.tres" id="4_jp1kc"]
 [ext_resource type="Script" uid="uid://mycxokjrllus" path="res://scripts/CardDecksArray.gd" id="5_oeg6l"]
 
-[node name="Lobby" type="Control" unique_id=1017026879 node_paths=PackedStringArray("player_list", "card_decks")]
+[node name="Lobby" type="Control" unique_id=1017026879 node_paths=PackedStringArray("player_list", "card_decks", "status_label")]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -17,6 +17,7 @@ script = ExtResource("1_qbi84")
 player_info_scene = ExtResource("2_oeg6l")
 player_list = NodePath("Players")
 card_decks = NodePath("ScrollboxCardDecks/CardDecks")
+status_label = NodePath("StatusMessage")
 card_deck_template = ExtResource("3_1yh37")
 
 [node name="Players" type="HBoxContainer" parent="." unique_id=997064349]
@@ -66,11 +67,35 @@ spawn_path = NodePath("../ScrollboxCardDecks/CardDecks")
 layout_mode = 1
 anchors_preset = -1
 anchor_top = 0.82600003
-anchor_right = 1.0
+anchor_right = 0.75
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("4_jp1kc")
 text = "Launch Game"
 
+[node name="LeaveLobby" type="Button" parent="." unique_id=548098878]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.75
+anchor_top = 0.82600003
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("4_jp1kc")
+text = "Leave Lobby"
+
 [connection signal="pressed" from="LaunchGame" to="." method="on_launch_game_pressed"]
+
+[node name="StatusMessage" type="Label" parent="." unique_id=1204837561]
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.11
+anchor_top = 0.471
+anchor_right = 1.0
+anchor_bottom = 0.5
+theme = ExtResource("4_jp1kc")
+theme_override_colors/font_color = Color(0.95, 0.35, 0.3, 1)
+text_overrun_behavior = 3
