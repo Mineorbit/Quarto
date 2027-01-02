@@ -70,13 +70,13 @@ layout_mode = 2
 theme = ExtResource("1_0ykhv")
 text = "Your Name:"
 
-[node name="Username" type="TextEdit" parent="Buttons/UsernameContainer" unique_id=69459171]
+[node name="Username" type="LineEdit" parent="Buttons/UsernameContainer" unique_id=69459171]
 custom_minimum_size = Vector2(172.15, 32.825)
 layout_mode = 2
 size_flags_horizontal = 3
 theme = ExtResource("1_0ykhv")
-text = "Dein name"
-placeholder_text = "Dein name"
+placeholder_text = "Your name"
+max_length = 24
 
 [node name="Play Host" type="Button" parent="Buttons" unique_id=1286925957]
 layout_mode = 2
@@ -87,19 +87,19 @@ text = "Host Lobby"
 layout_mode = 2
 theme = ExtResource("1_0ykhv")
 
-[node name="IP" type="TextEdit" parent="Buttons/OnlineContainer" unique_id=52890223]
+[node name="IP" type="LineEdit" parent="Buttons/OnlineContainer" unique_id=52890223]
 custom_minimum_size = Vector2(372.205, 32.825)
 layout_mode = 2
 size_flags_horizontal = 3
 theme = ExtResource("1_0ykhv")
 text = "127.0.0.1"
-placeholder_text = "Dein name"
+placeholder_text = "Host IP address"
+max_length = 64
 
 [node name="Play Online" type="Button" parent="Buttons/OnlineContainer" unique_id=1715159665]
 layout_mode = 2
 theme = ExtResource("1_0ykhv")
-text = "Connect Lobby
-"
+text = "Connect Lobby"
 
 [node name="Panel" type="Panel" parent="Buttons" unique_id=659961693]
 layout_mode = 2

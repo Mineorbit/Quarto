@@ -206,14 +206,17 @@ func report_game_load_failure(reason: String):
 	if not multiplayer.is_server():
 		return
 	var sender = multiplayer.get_remote_sender_id()
-	var sender_name = players[sender]["name"] if players.has(sender) else "Peer %d" % sender
+	# Only players of the running game can abort it
+	if not players.has(sender) or not is_in_game():
+		return
+	var sender_name = players[sender]["name"]
 	request_return_to_lobby("Card pack error on %s: %s" % [sender_name, reason])
 
 
 # Every peer will call this when they have loaded the game scene.
 @rpc("any_peer", "call_local", "reliable")
 func player_loaded():
-	if multiplayer.is_server():
+	if multiplayer.is_server() and players.has(multiplayer.get_remote_sender_id()):
 		loaded_peers[multiplayer.get_remote_sender_id()] = true
 		_start_game_if_all_loaded()
 

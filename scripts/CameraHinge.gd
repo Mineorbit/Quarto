@@ -21,11 +21,11 @@ var mode: ViewMode = ViewMode.PLAYER
 const TOPDOWN_ROTATION_EULER = Vector3(deg_to_rad(-60), deg_to_rad(-180), 0)
 const TOPDOWN_VIEW_POSITION = Vector3(0, 1.6, 2.5)
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func set_topdown_view():
 	mode = ViewMode.TOPDOWN
 
-@rpc("any_peer", "call_local", "reliable")
+@rpc("authority", "call_local", "reliable")
 func set_player_view(immediate: bool = false):
 	mode = ViewMode.PLAYER
 	if immediate:

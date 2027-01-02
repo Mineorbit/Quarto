@@ -93,7 +93,7 @@ func _ready():
 	player_hands.clear()
 	player_turn_finished.connect(func(id): play_round(next_active_seat(id)))
 	NetworkLobby.player_disconnected.connect(_on_player_disconnected)
-	$UI/Submit.pressed.connect(func(): confirm_stat_selection.rpc())
+	$UI/Submit.pressed.connect(func(): confirm_stat_selection.rpc_id(1))
 	var load_error = load_cardpack(NetworkLobby.selected_cardpack)
 	if load_error != "":
 		push_error("Card pack failed to load: "+load_error)
@@ -183,11 +183,19 @@ func load_card(path, card_id):
 
 
 
+# Server only: random card order on the stack. Dealing takes cards from the top of the
+# stack on the server and card positions are synced, so only the server order matters.
 func shuffle_cards():
 	InfoText.set_info.rpc("Shuffling Cards")
+	var cards = cardStack.get_children()
+	cards.shuffle()
+	for i in range(cards.size()):
+		cardStack.move_child(cards[i], i)
+		cards[i].target_position = Vector3(0, i*card_spacing, 0)
+	await get_tree().create_timer(reveal_time() / 2.0).timeout
 
 func deal_cards():
-	shuffle_cards()
+	await shuffle_cards()
 	InfoText.set_info.rpc("Dealing Cards")
 	for i in range(game_cards.size()):
 		if active_seats.is_empty():
@@ -325,10 +333,17 @@ func deal_delay() -> float:
 
 @export var current_player_turn = -1
 
+# True if the peer sending the current RPC is the player whose turn it is
+func sender_has_turn() -> bool:
+	return current_player_turn != -1 and current_player_turn == NetworkLobby.seat_of_peer(multiplayer.get_remote_sender_id())
+
+# Sent to the server only
 @rpc("any_peer", "call_local", "reliable")
 func confirm_stat_selection():
+	if not multiplayer.is_server():
+		return
 	# Only allow ending the timer by the player who has the turn
-	if current_player_turn != -1 and current_player_turn == NetworkLobby.seat_of_peer(multiplayer.get_remote_sender_id()):
+	if sender_has_turn():
 		RoundTimer.stop_timer()
 
 func play_round(player_id):
@@ -346,7 +361,7 @@ func play_round(player_id):
 		player_turn_finished.emit(player_id)
 		return
 		
-	InfoText.set_turn_text.rpc(player_id)
+	InfoText.set_turn_text.rpc(player_id, seat_name(player_id))
 	
 	for entry in existing_hands():
 		var i = entry[0]
@@ -450,7 +465,8 @@ func finish_round(player_id):
 	# If players have same value: stechen mechanic -> players keep picking top card with same stat until one player wins
 	var c = 0
 	while round_winners.size() > 1:
-		InfoText.set_info.rpc("Players "+str(round_winners)+" stechen!")
+		var tied_names = ", ".join(PackedStringArray(round_winners.map(func(seat): return seat_name(seat))))
+		InfoText.set_info.rpc(tied_names+" stechen!")
 		# place cards back down on the surface
 		for j in range(cardSurface.get_child_count()):
 			var card = cardSurface.get_child(j)
@@ -500,14 +516,24 @@ func finish_round(player_id):
 
 @rpc("authority","call_local","reliable")
 func declare_winner(winner_player_id,winner_player_name):
-	InfoText.declare_winner(winner_player_id)
+	InfoText.declare_winner(winner_player_id, winner_player_name)
 	WinScreen.display_winner(winner_player_name)
 	
 
+# Client -> server: the player with the turn wants to select a stat.
+# Validated on the server, because a bad index would crash the game for everyone.
 @rpc("any_peer", "call_local", "reliable")
-func set_selected_stat(stat_index):
-	if current_player_turn != -1 and current_player_turn == NetworkLobby.seat_of_peer(multiplayer.get_remote_sender_id()):
-		picked_stat_index = stat_index
+func request_stat_selection(stat_index):
+	if not multiplayer.is_server() or not sender_has_turn():
+		return
+	if typeof(stat_index) != TYPE_INT or stat_index < 0 or stat_index >= card_rules.size():
+		return
+	_apply_selected_stat.rpc(stat_index)
+
+# Server -> everyone: the selected stat
+@rpc("authority", "call_local", "reliable")
+func _apply_selected_stat(stat_index):
+	picked_stat_index = stat_index
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -517,11 +543,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		var own_hand = get_player_hand(get_own_player_id())
 		if own_hand == null or own_hand.get_top_card() == null:
 			return
+		var direction = 0
 		if event.is_action_pressed("card_stat_selection_down"): # or "menu_down"
-			# Move down; wrap to 0 when reaching the end
-			set_selected_stat.rpc(posmod(picked_stat_index + 1, card_rules.size()))
-			own_hand.get_top_card().highlight_stat(picked_stat())
-
+			direction = 1
 		elif event.is_action_pressed("card_stat_selection_up"):
-			set_selected_stat.rpc(posmod(picked_stat_index - 1, card_rules.size()))
+			direction = -1
+		if direction != 0:
+			# Wraps around at both ends. Applied locally right away for instant feedback,
+			# the server validates it and sends the result to everyone.
+			picked_stat_index = posmod(picked_stat_index + direction, card_rules.size())
 			own_hand.get_top_card().highlight_stat(picked_stat())
+			request_stat_selection.rpc_id(1, picked_stat_index)

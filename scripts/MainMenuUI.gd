@@ -16,6 +16,8 @@ func _ready() -> void:
 	# Method (not lambda) connection: Godot removes it automatically when the menu is freed
 	NetworkLobby.player_connected.connect(_on_player_connected)
 	username_field.text = gen_random_name()
+	# Enter in the IP field connects, like pressing "Connect Lobby"
+	ip_address_field.text_submitted.connect(func(_text): on_play_online_pressed())
 	show_message(NetworkLobby.menu_message)
 	NetworkLobby.menu_message = ""
 
@@ -34,14 +36,22 @@ func _on_player_connected(id, _player_info):
 func enter_lobby():
 	get_tree().change_scene_to_file(LOBBY_UID)
 
+# Trimmed name; falls back to a random one if the field is empty
+func get_player_name() -> String:
+	var player_name = username_field.text.strip_edges()
+	if player_name.is_empty():
+		player_name = gen_random_name()
+		username_field.text = player_name
+	return player_name
+
 func on_host_lobby_pressed() -> void:
-	NetworkLobby.player_info["name"] = username_field.text
+	NetworkLobby.player_info["name"] = get_player_name()
 	NetworkLobby.create_game()
 
 func on_play_online_pressed() -> void:
-	NetworkLobby.player_info["name"] = username_field.text
+	NetworkLobby.player_info["name"] = get_player_name()
 	print("Connecting as "+str(NetworkLobby.player_info["name"]))
-	NetworkLobby.join_game(ip_address_field.text)
+	NetworkLobby.join_game(ip_address_field.text.strip_edges())
 
 
 func on_open_carddeck_button_pressed() -> void:
