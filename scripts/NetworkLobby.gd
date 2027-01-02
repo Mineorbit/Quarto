@@ -18,6 +18,15 @@ const MAX_CONNECTIONS = 20
 
 const LOBBY_SCENE = "res://scenes/lobby.tscn"
 const MAIN_MENU_SCENE = "res://scenes/MainMenu.tscn"
+const GAME_SCENE = "res://scenes/game.tscn"
+const LOCAL_SETUP_SCENE = "res://scenes/LocalSetup.tscn"
+
+# Local play runs the exact same game code as multiplayer: this machine is the host
+# (OfflineMultiplayerPeer, so multiplayer.is_server() is true and RPCs run locally)
+# and AI opponents are entries in `players` with an "ai" key (their AI type id).
+var is_local_game = false
+# AI type ids of the last local game, so the setup screen can restore them
+var last_local_opponents: Array = []
 
 # This will contain player info for every player,
 # with the keys being each player's unique IDs.
@@ -85,9 +94,7 @@ func create_game():
 		return error
 	multiplayer.multiplayer_peer = peer
 	own_id = 1
-	# The host starts with the settings it used last time
-	game_settings = DEFAULT_GAME_SETTINGS.duplicate()
-	game_settings.merge(Options.load_lobby_settings(), true)
+	load_host_settings()
 	players[own_id] = player_info
 	player_connected.emit(own_id, player_info)
 
@@ -104,6 +111,45 @@ func remove_multiplayer_peer():
 	selected_cardpack = ""
 	game_seat_count = 0
 	game_settings = DEFAULT_GAME_SETTINGS.duplicate()
+	is_local_game = false
+
+
+# The host (or local player) starts with the game settings it used last time
+func load_host_settings():
+	game_settings = DEFAULT_GAME_SETTINGS.duplicate()
+	game_settings.merge(Options.load_lobby_settings(), true)
+	game_settings_changed.emit()
+
+
+const NAME_ADJECTIVES = ["Advanced", "Stinky", "Large", "Big", "Tiny", "Honored", "Precious", "Devoted", "Smirkin'", "Befuddled", "Chunky", "Felonious", "Malicious", "Wonderous", "Naughty", "Heinous"]
+const NAME_NOUNS = ["Spaniard", "Peggy", "Phil", "Timmy", "John", "Samantha", "Amanda", "Max", "Henry", "Patrick", "Pascal", "Fae", "Aaron", "Hanna","Benjamin", "Nora", "Henri"]
+
+# Random player name, used for the default name in the main menu and for AI opponents.
+# Tries to avoid the names in `taken`.
+func gen_random_name(taken: Array = []) -> String:
+	var random_name := ""
+	for attempt in range(20):
+		random_name = "%s %s" % [NAME_ADJECTIVES.pick_random(), NAME_NOUNS.pick_random()]
+		if not random_name in taken:
+			break
+	return random_name
+
+
+# Start a local game against AI opponents with the given card pack.
+# Each opponent is {"type": id from Game.AI_TYPES, "name": display name}.
+func start_local_game(opponents: Array, cardpack_name: String):
+	remove_multiplayer_peer()
+	load_host_settings()
+	is_local_game = true
+	last_local_opponents = opponents.duplicate(true)
+	own_id = multiplayer.get_unique_id()
+	players[own_id] = player_info
+	# Fake peer ids for the AI players
+	var next_peer_id = own_id + 1
+	for opponent in opponents:
+		players[next_peer_id] = {"name": opponent["name"], "ai": opponent["type"]}
+		next_peer_id += 1
+	load_game(GAME_SCENE, cardpack_name)
 
 
 # Leave the lobby / game locally and go back to the main menu.
@@ -161,12 +207,22 @@ func seat_of_peer(peer_id) -> int:
 	return -1
 
 
-# Returns the name of the player sitting on a seat, or "" if nobody (anymore).
-func name_of_seat(seat) -> String:
+# Returns the player info of a seat, or {} if nobody sits there (anymore).
+func info_of_seat(seat) -> Dictionary:
 	for key in players:
 		if players[key].get("player_id", -1) == seat:
-			return players[key]["name"]
-	return ""
+			return players[key]
+	return {}
+
+
+# Returns the name of the player sitting on a seat, or "" if nobody (anymore).
+func name_of_seat(seat) -> String:
+	return info_of_seat(seat).get("name", "")
+
+
+# Returns the AI type id of a seat, or "" if a human plays it.
+func ai_type_of_seat(seat) -> String:
+	return info_of_seat(seat).get("ai", "")
 
 
 func is_in_game() -> bool:
@@ -197,7 +253,7 @@ func return_to_lobby(reason: String):
 	selected_cardpack = ""
 	lobby_message = reason
 	peer_deck_hashes.clear()
-	get_tree().change_scene_to_file(LOBBY_SCENE)
+	get_tree().change_scene_to_file(LOCAL_SETUP_SCENE if is_local_game else LOBBY_SCENE)
 
 
 # Called by any peer whose game scene could not be set up (e.g. broken card pack).
@@ -227,7 +283,8 @@ func _start_game_if_all_loaded():
 	if loaded_peers.is_empty() or not is_in_game():
 		return
 	for peer_id in players:
-		if not loaded_peers.has(peer_id):
+		# AI players have nothing to load
+		if not loaded_peers.has(peer_id) and not players[peer_id].has("ai"):
 			return
 	loaded_peers.clear()
 	get_tree().current_scene.start_game()

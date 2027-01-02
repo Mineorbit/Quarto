@@ -16,6 +16,13 @@ var plain_card_name
 
 var target_position: Vector3
 var target_rotation: Quaternion
+## Size multiplier relative to the card's authored scale (shrunk to fit many cards on the table)
+var target_scale: float = 1.0
+var base_scale: Vector3
+
+## Name tag shown over the card while it lies on the table
+var name_tag: Label3D
+const NAME_TAG_OFFSET = Vector3(0, 1.15, -0.1)
 
 
 
@@ -94,6 +101,7 @@ func _process(delta: float) -> void:
 		else:
 			position = target_position
 		quaternion = quaternion.slerp(target_rotation,0.2)
+		scale = scale.lerp(base_scale * target_scale, 0.2)
 
 var _last_position: Vector3
 var _was_moving_fast: bool = false
@@ -103,6 +111,30 @@ var _was_moving_fast: bool = false
 
 func _ready() -> void:
 	_last_position = global_position
+	base_scale = scale
+
+# Shows who played this card; an empty text hides the tag.
+@rpc("authority", "call_local", "reliable")
+func set_name_tag(text: String, highlighted: bool = false):
+	if text == "":
+		if name_tag:
+			name_tag.visible = false
+		return
+	if name_tag == null:
+		name_tag = Label3D.new()
+		name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		name_tag.no_depth_test = true
+		name_tag.render_priority = 10
+		name_tag.outline_render_priority = 9
+		name_tag.pixel_size = 0.004
+		name_tag.font_size = 48
+		name_tag.outline_size = 14
+		name_tag.outline_modulate = Color.BLACK
+		name_tag.position = NAME_TAG_OFFSET
+		add_child(name_tag)
+	name_tag.text = text
+	name_tag.modulate = highlight_color if highlighted else Color.WHITE
+	name_tag.visible = true
 
 func _physics_process(delta: float) -> void:
 	var distance_moved := global_position.distance_to(_last_position)

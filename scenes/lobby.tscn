@@ -19,7 +19,6 @@ player_info_scene = ExtResource("2_oeg6l")
 player_list = NodePath("Players")
 card_decks = NodePath("ScrollboxCardDecks/CardDecks")
 status_label = NodePath("StatusMessage")
-card_deck_template = ExtResource("3_1yh37")
 
 [node name="Players" type="HBoxContainer" parent="." unique_id=997064349]
 layout_mode = 1
@@ -69,6 +68,7 @@ offset_transform_enabled = true
 theme = ExtResource("4_jp1kc")
 alignment = 1
 script = ExtResource("5_oeg6l")
+card_deck_template = ExtResource("3_1yh37")
 
 [node name="CardDeckInfoMultiplayerSpawner" type="MultiplayerSpawner" parent="." unique_id=1962405622]
 _spawnable_scenes = PackedStringArray("uid://sihqoujix06h")

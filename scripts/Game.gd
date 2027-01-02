@@ -37,6 +37,20 @@ var current_state: GameState = GameState.LOADING
 static var current_game: Game
 
 # TODO this should vary in local payer mode
+# AI opponents that can be picked in the local game setup.
+# "id" is stored in NetworkLobby.players[...]["ai"] and passed to ai_pick_stat().
+const AI_TYPES = [
+	{"id": "easy", "name": "Easy Bot", "description": "A beginner opponent"},
+	{"id": "normal", "name": "Normal Bot", "description": "A balanced opponent"},
+	{"id": "hard", "name": "Hard Bot", "description": "A strong opponent"},
+]
+
+static func get_ai_type(ai_type_id: String) -> Dictionary:
+	for ai_type in AI_TYPES:
+		if ai_type["id"] == ai_type_id:
+			return ai_type
+	return {"id": ai_type_id, "name": ai_type_id, "description": ""}
+
 static func get_own_player_id():
 	return NetworkLobby.seat_of_peer(NetworkLobby.own_id)
 
@@ -328,6 +342,12 @@ func selection_time() -> float:
 func reveal_time() -> float:
 	return NetworkLobby.game_settings["reveal_time"]
 
+## The round's winning card stays on display a bit longer than the other reveal steps
+const WINNER_DISPLAY_FACTOR = 1.5
+
+func winner_display_time() -> float:
+	return reveal_time() * WINNER_DISPLAY_FACTOR
+
 func deal_delay() -> float:
 	return NetworkLobby.game_settings["deal_delay"]
 
@@ -370,17 +390,66 @@ func play_round(player_id):
 	
 	# Start the cancelable RoundTimer and await completion or early stop
 	RoundTimer.start_timer(selection_time())
+	if NetworkLobby.ai_type_of_seat(player_id) != "":
+		play_ai_turn(player_id)
 	await RoundTimer.finished
 	finish_round(player_id)
 
 
 
-func place_cards_on_surface(cards,card_players: Array[int],elevated_cards,offset = 0):
+## Free area of the raft in the card surface's local x/z coordinates (centre and size).
+@export var table_center := Vector2(0.1, -0.075)
+@export var table_size := Vector2(3.3, 1.75)
+## Footprint of a card lying flat at its normal size (x = width, y = length along z),
+## and how far its visual centre sits from its origin along z.
+const CARD_FOOTPRINT = Vector2(0.7, 1.225)
+const CARD_CENTER_OFFSET = 0.07
+const TABLE_CARD_GAP = 0.1
+
+func table_rect() -> Rect2:
+	return Rect2(table_center - table_size / 2.0, table_size)
+
+# Finds the grid that lets `count` cards fit in `area` at the largest size (never above
+# normal size) and returns the card centres, row by row, each row centred.
+func compute_table_layout(count: int, area: Rect2) -> Dictionary:
+	var best_scale := 0.0
+	var best_cols := 1
+	for cols in range(1, count + 1):
+		var rows := ceili(count / float(cols))
+		var width := cols * CARD_FOOTPRINT.x + (cols - 1) * TABLE_CARD_GAP
+		var height := rows * CARD_FOOTPRINT.y + (rows - 1) * TABLE_CARD_GAP
+		var s: float = min(area.size.x / width, area.size.y / height, 1.0)
+		if s > best_scale + 0.0001:
+			best_scale = s
+			best_cols = cols
+	var cell := (CARD_FOOTPRINT + Vector2.ONE * TABLE_CARD_GAP) * best_scale
+	var row_count := ceili(count / float(best_cols))
+	var centers: Array[Vector2] = []
+	for i in range(count):
+		var row: int = i / best_cols
+		var in_row: int = min(best_cols, count - row * best_cols)
+		var col := i % best_cols
+		var x := (col - (in_row - 1) / 2.0) * cell.x
+		var z := (row - (row_count - 1) / 2.0) * cell.y
+		centers.append(area.get_center() + Vector2(x, z))
+	return {"centers": centers, "scale": best_scale}
+
+# Lays the cards out on the raft in seat order and tags each with its player's name.
+# `area` defaults to the whole raft.
+func place_cards_on_surface(cards, card_players: Array[int], elevated_cards, offset = 0, area := Rect2()):
+	if area.size == Vector2.ZERO:
+		area = table_rect()
+	var layout := compute_table_layout(cards.size(), area)
+	var card_scale: float = layout["scale"]
 	for i in range(cards.size()):
 		var card = cards[i]
+		var center: Vector2 = layout["centers"][i]
+		var elevated: bool = card in elevated_cards
 		card.request_reparent(cardSurface)
 		card.highlight_stat.rpc(picked_stat())
-		card.target_position =cardSurface.transform.basis.x*card_players[i] + 0.5*cardSurface.transform.basis.y*(offset + int(card in elevated_cards))
+		card.set_name_tag.rpc(seat_name(card_players[i]), elevated)
+		card.target_scale = card_scale
+		card.target_position = Vector3(center.x, 0.5 * (offset + int(elevated)), center.y - CARD_CENTER_OFFSET * card_scale)
 		card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(90), 0, 0))
 
 
@@ -459,20 +528,29 @@ func finish_round(player_id):
 	await get_tree().create_timer(reveal_time()).timeout
 	
 	place_cards_on_surface(top_cards,competing_players,winner_cards)
-	await get_tree().create_timer(reveal_time()).timeout
+	# A tie first shows the tied cards, then starts the tie-break; otherwise the
+	# winning card is shown below (same as after the last tie-break step)
+	if round_winners.size() > 1:
+		await get_tree().create_timer(reveal_time()).timeout
 	
 
 	# If players have same value: stechen mechanic -> players keep picking top card with same stat until one player wins
 	var c = 0
+	var table := table_rect()
+	var pile_width := CARD_FOOTPRINT.y + TABLE_CARD_GAP
+	var tie_area := Rect2(table.position + Vector2(pile_width, 0), table.size - Vector2(pile_width, 0))
 	while round_winners.size() > 1:
 		var tied_names = ", ".join(PackedStringArray(round_winners.map(func(seat): return seat_name(seat))))
 		InfoText.set_info.rpc(tied_names+" stechen!")
-		# place cards back down on the surface
+		# Pile the cards played so far at the left end of the raft (turned sideways),
+		# the tied players' next cards go on the rest of the raft
+		var pile_center := Vector2(table.position.x + CARD_FOOTPRINT.y / 2.0, table.get_center().y)
 		for j in range(cardSurface.get_child_count()):
 			var card = cardSurface.get_child(j)
 			card.clear_stat_selection.rpc()
-			card.target_position = Vector3.FORWARD + card_spacing*Vector3.UP*j
-			# card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(90), deg_to_rad(90), 0))
+			card.set_name_tag.rpc("")
+			card.target_scale = 1.0
+			card.target_position = Vector3(pile_center.x - CARD_CENTER_OFFSET, card_spacing * j, pile_center.y)
 			card.target_rotation = Quaternion.from_euler(Vector3(deg_to_rad(90), deg_to_rad(90), 0))
 		
 		await get_tree().create_timer(reveal_time()).timeout
@@ -488,26 +566,32 @@ func finish_round(player_id):
 		if next_competing_cards.is_empty():
 			# All tied players ran out of cards: the first tied player takes the pot
 			break
-		place_cards_on_surface(next_competing_cards,next_competing_players,[],(c+1)*0.25)
+		place_cards_on_surface(next_competing_cards,next_competing_players,[],(c+1)*0.25,tie_area)
 		await get_tree().create_timer(reveal_time()).timeout
 		r = find_winner_card_set(next_competing_players,next_competing_cards)
 		round_winners = r[0]
 		winner_cards = r[1]
-		place_cards_on_surface(next_competing_cards,next_competing_players,winner_cards,(c+1)*0.25)
+		place_cards_on_surface(next_competing_cards,next_competing_players,winner_cards,(c+1)*0.25,tie_area)
 		c = c + 1
+		if round_winners.size() > 1:
+			# Still tied: show the tied cards before the next tie-break step
+			await get_tree().create_timer(reveal_time()).timeout
 	
 	var round_winner = round_winners[0]
 	
 	InfoText.set_info.rpc(seat_name(round_winner)+" wins the round!")
+	await get_tree().create_timer(winner_display_time()).timeout
 	
 	cameraHinge.set_player_view.rpc()
-	# clear the stat selection
+	# clear the stat selection and the name tags as soon as the camera moves back
 	for card in cardSurface.get_children():
 		card.clear_stat_selection.rpc()
+		card.set_name_tag.rpc("")
 	
 	
 	await get_tree().create_timer(reveal_time()).timeout
 	for card in cardSurface.get_children():
+		card.target_scale = 1.0
 		get_player_hand(round_winner).place_card_in_hand(card,false)
 		await get_tree().create_timer(reveal_time() / 4.0).timeout
 	current_player_turn = -1
@@ -529,6 +613,37 @@ func request_stat_selection(stat_index):
 	if typeof(stat_index) != TYPE_INT or stat_index < 0 or stat_index >= card_rules.size():
 		return
 	_apply_selected_stat.rpc(stat_index)
+
+# Server only: an AI player takes its turn. Uses the same steps as a human player
+# (select a stat, then submit), so the rest of the round works unchanged.
+func play_ai_turn(seat: int):
+	var top_card = get_player_hand(seat).get_top_card()
+	# Short "thinking" pause so the turn can be followed
+	await get_tree().create_timer(reveal_time() / 2.0).timeout
+	if current_player_turn != seat or top_card == null:
+		return
+	var stat_index = ai_pick_stat(seat, NetworkLobby.ai_type_of_seat(seat), top_card)
+	if stat_index < 0 or stat_index >= card_rules.size():
+		push_warning("AI picked invalid stat index %d, keeping %d" % [stat_index, picked_stat_index])
+		stat_index = picked_stat_index
+	_apply_selected_stat.rpc(stat_index)
+	top_card.highlight_stat.rpc(picked_stat())
+	await get_tree().create_timer(reveal_time() / 2.0).timeout
+	if current_player_turn == seat:
+		RoundTimer.stop_timer()
+
+
+## TODO: implement how an AI opponent picks the stat for its turn.
+##  seat:     the AI's seat (see get_player_hand(seat), seat_name(seat))
+##  ai_type:  the "id" of one of AI_TYPES, e.g. "easy" / "normal" / "hard"
+##  card:     the AI's top card; card.card_values is {stat name: value as String}
+## Useful: card_rules is [[stat name, "up" or "down"], ...] ("up" = higher value wins,
+## "down" = lower value wins).
+## Must return an index into card_rules.
+func ai_pick_stat(seat: int, ai_type: String, card) -> int:
+	# TODO: implement the AI's picking behaviour (currently keeps the last selected stat)
+	return picked_stat_index
+
 
 # Server -> everyone: the selected stat
 @rpc("authority", "call_local", "reliable")

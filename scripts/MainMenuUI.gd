@@ -6,16 +6,11 @@ extends Control
 const LOBBY_UID = "uid://dw10bco65qepe"
 const CREDITS_UID = "uid://bi4o7qt221vwf"
 
-func gen_random_name():
-	var adj = ["Advanced", "Stinky", "Large", "Big", "Tiny", "Honored", "Precious", "Devoted", "Smirkin'", "Befuddled", "Chunky", "Felonious", "Malicious", "Wonderous", "Naughty", "Heinous"]
-	var name = ["Spaniard", "Peggy", "Phil", "Timmy", "John", "Samantha", "Amanda", "Max", "Henry", "Patrick", "Pascal", "Fae", "Aaron", "Hanna","Benjamin", "Nora", "Henri"]
-	return "%s %s" % [adj.pick_random(), name.pick_random()]
-
 # Called when the node enters the scene tree for the first time.
 func _ready() -> void:
 	# Method (not lambda) connection: Godot removes it automatically when the menu is freed
 	NetworkLobby.player_connected.connect(_on_player_connected)
-	username_field.text = gen_random_name()
+	username_field.text = NetworkLobby.gen_random_name()
 	# Enter in the IP field connects, like pressing "Connect Lobby"
 	ip_address_field.text_submitted.connect(func(_text): on_play_online_pressed())
 	show_message(NetworkLobby.menu_message)
@@ -40,9 +35,13 @@ func enter_lobby():
 func get_player_name() -> String:
 	var player_name = username_field.text.strip_edges()
 	if player_name.is_empty():
-		player_name = gen_random_name()
+		player_name = NetworkLobby.gen_random_name()
 		username_field.text = player_name
 	return player_name
+
+func on_play_local_pressed() -> void:
+	NetworkLobby.player_info["name"] = get_player_name()
+	get_tree().change_scene_to_file(NetworkLobby.LOCAL_SETUP_SCENE)
 
 func on_host_lobby_pressed() -> void:
 	NetworkLobby.player_info["name"] = get_player_name()

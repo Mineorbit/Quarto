@@ -10,7 +10,7 @@ var _refreshing = false
 
 func _ready() -> void:
 	var title = Label.new()
-	title.text = "Lobby Settings" if multiplayer.is_server() else "Lobby Settings (set by host)"
+	title.text = "Game Settings" if multiplayer.is_server() else "Game Settings (set by host)"
 	add_child(title)
 
 	_add_row("selection_time", 0, SELECTION_TIMES.size() - 1, 1)

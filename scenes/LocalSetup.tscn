@@ -1,0 +1,127 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/LocalSetupUI.gd" id="1_lsetup"]
+[ext_resource type="PackedScene" uid="uid://sihqoujix06h" path="res://scenes/CardDeckSelector.tscn" id="2_deck"]
+[ext_resource type="Theme" uid="uid://lyh1ifqpagok" path="res://resources/UITheme.tres" id="3_theme"]
+[ext_resource type="Script" path="res://scripts/LobbySettings.gd" id="4_lsett"]
+[ext_resource type="Script" uid="uid://mycxokjrllus" path="res://scripts/CardDecksArray.gd" id="5_decks"]
+
+[node name="LocalSetup" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+script = ExtResource("1_lsetup")
+
+[node name="Columns" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.02
+anchor_top = 0.02
+anchor_right = 0.98
+anchor_bottom = 0.46
+theme = ExtResource("3_theme")
+theme_override_constants/separation = 24
+
+[node name="Available" type="VBoxContainer" parent="Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="AvailableLabel" type="Label" parent="Columns/Available"]
+layout_mode = 2
+text = "AI Opponents:"
+
+[node name="AvailableAIs" type="ItemList" parent="Columns/Available"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="AddOpponent" type="Button" parent="Columns/Available"]
+layout_mode = 2
+text = "Add Opponent"
+
+[node name="Opponents" type="VBoxContainer" parent="Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="OpponentsLabel" type="Label" parent="Columns/Opponents"]
+layout_mode = 2
+text = "Your Opponents:"
+
+[node name="OpponentList" type="ItemList" parent="Columns/Opponents"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RemoveOpponent" type="Button" parent="Columns/Opponents"]
+layout_mode = 2
+text = "Remove Opponent"
+
+[node name="LobbySettings" type="VBoxContainer" parent="Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+script = ExtResource("4_lsett")
+
+[node name="DeckSelectorLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.471
+anchor_right = 0.101
+anchor_bottom = 0.5
+theme = ExtResource("3_theme")
+text = "Card Decks:"
+
+[node name="StatusMessage" type="Label" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.11
+anchor_top = 0.471
+anchor_right = 1.0
+anchor_bottom = 0.5
+theme = ExtResource("3_theme")
+theme_override_colors/font_color = Color(0.95, 0.35, 0.3, 1)
+text_overrun_behavior = 3
+
+[node name="ScrollboxCardDecks" type="ScrollContainer" parent="."]
+clip_contents = false
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.515
+anchor_right = 1.0
+anchor_bottom = 0.825
+theme = ExtResource("3_theme")
+vertical_scroll_mode = 0
+
+[node name="CardDecks" type="HBoxContainer" parent="ScrollboxCardDecks"]
+layout_mode = 2
+size_flags_vertical = 3
+theme = ExtResource("3_theme")
+alignment = 1
+script = ExtResource("5_decks")
+card_deck_template = ExtResource("2_deck")
+
+[node name="StartGame" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 0.826
+anchor_right = 0.75
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+disabled = true
+text = "Start Game"
+
+[node name="Back" type="Button" parent="."]
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.75
+anchor_top = 0.826
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("3_theme")
+text = "Back"

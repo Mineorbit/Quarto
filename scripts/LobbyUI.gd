@@ -5,8 +5,6 @@ extends Node
 @export var card_decks: Control
 @export var status_label: Label
 
-@export var card_deck_template: PackedScene
-
 # Server only: card pack hash -> local card pack directory name
 var server_deck_map: Dictionary = {}
 
@@ -16,6 +14,7 @@ func _ready() -> void:
 	NetworkLobby.player_disconnected.connect(remove_player_from_list)
 	NetworkLobby.deck_hashes_updated.connect(check_and_process_intersections)
 	$LaunchGame.disabled = true
+	card_decks.selection_changed.connect(func(has_selection): $LaunchGame.disabled = !multiplayer.is_server() or !has_selection)
 	$LeaveLobby.text = "Close Lobby" if multiplayer.is_server() else "Leave Lobby"
 	$LeaveLobby.pressed.connect(func(): NetworkLobby.leave_to_main_menu())
 
@@ -69,14 +68,8 @@ func rebuild_player_list():
 
 
 func add_card_decks_to_list() -> void:
-	var deckPaths: PackedStringArray = DirAccess.get_directories_at("user://card_packs")
-	var local_decks = {}
-	var local_hashes = []
-
-	for deck_path in deckPaths:
-		var pack_hash = Game.compute_cardpack_hash(deck_path)
-		local_decks[pack_hash] = deck_path
-		local_hashes.append(pack_hash)
+	var local_decks = CardDecksArray.find_local_card_packs()
+	var local_hashes = local_decks.keys()
 
 	print("Local Hashes: "+str(local_hashes))
 	if multiplayer.is_server():
@@ -104,34 +97,16 @@ func check_and_process_intersections() -> void:
 	# All peers are in the lobby now, so spawned UI reaches everyone
 	rebuild_player_list()
 
-	for child in card_decks.get_children():
-		child.free()
-	$LaunchGame.disabled = true
-
-	for hash_val in intersection:
-		if server_deck_map.has(hash_val):
-			var deck_path = server_deck_map[hash_val]
-			var new_card_deck_ui = card_deck_template.instantiate()
-			print(deck_path)
-			new_card_deck_ui.name = deck_path
-			new_card_deck_ui.load(deck_path)
-			new_card_deck_ui.get_node("CheckButton").toggled.connect(func(state): $LaunchGame.disabled = !multiplayer.is_server() or !state )
-			card_decks.add_child(new_card_deck_ui,true)
-
-
-func get_selected_cardpack():
-	for card_deck in card_decks.get_children():
-		if card_deck.get_node("CheckButton").button_pressed:
-			return card_deck.name
-	return ""
+	var shared_deck_paths = intersection.filter(func(h): return server_deck_map.has(h)).map(func(h): return server_deck_map[h])
+	card_decks.show_decks(shared_deck_paths)
 
 
 func on_launch_game_pressed() -> void:
 	if not multiplayer.is_server():
 		return
-	var selected_cardpack = get_selected_cardpack()
+	var selected_cardpack = card_decks.get_selected()
 	if selected_cardpack == "":
 		show_status("Select a card pack first")
 		return
 	print("Starting Game with Cardpack: "+str(selected_cardpack))
-	NetworkLobby.load_game.rpc("res://scenes/game.tscn",selected_cardpack)
+	NetworkLobby.load_game.rpc(NetworkLobby.GAME_SCENE, selected_cardpack)
